@@ -1,0 +1,202 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>IAsyncEnumerable Streaming vs Non-Streaming Demo</title>
+<style>
+    body {
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        margin: 2rem;
+    }
+
+    #log {
+        white-space: pre;
+        background: #0f172a;
+        color: #e2e8f0;
+        padding: 1rem;
+        border-radius: .5rem;
+        height: 55vh;
+        overflow: auto;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .stats {
+        margin-top: 1rem;
+        color: #334155;
+    }
+
+    button {
+        padding: .5rem .75rem;
+        font-size: 1rem;
+        margin-right: .5rem;
+    }
+</style>
+
+<h1>IAsyncEnumerable Streaming Demo</h1>
+<p>
+    <button id="startStream">Start Streaming</button>
+    <button id="loadAll">Load All at Once</button>
+</p>
+
+<div id="log">Click a button to start...</div>
+<div class="stats">
+    <span id="count">0</span> items processed
+    <span id="elapsed"></span>
+</div>
+
+<script>
+    const log = document.getElementById('log');
+    const countEl = document.getElementById('count');
+    const elapsedEl = document.getElementById('elapsed');
+    const MAX_VISIBLE = 250;
+
+    const fmt = ms => `${Math.round(ms)}ms`;
+
+    function pick(obj, a, b) { return obj[a] ?? obj[b]; }
+    function formatLine(obj) {
+        const idx = pick(obj, 'Index', 'index');
+        const name = pick(obj, 'Name', 'name');
+        const brand = pick(obj, 'Brand', 'brand');
+        const curr = pick(obj, 'Currency', 'currency') ?? '';
+        const price = pick(obj, 'Price', 'price');
+        return `${idx} - ${name} [${brand}] (${curr}${price ?? 'n/a'})`;
+    }
+
+    // STREAMING (rolling window of latest 250)
+    document.getElementById('startStream').addEventListener('click', async () => {
+        log.textContent = 'Starting streaming...\n';
+        countEl.textContent = '0';
+        elapsedEl.textContent = '';
+
+        const res = await fetch('/api/products/stream');
+        if (res.status === 204) {
+            log.textContent += 'No Content (204): CSV not found or empty.\n';
+            return;
+        }
+        if (!res.ok || !res.body) {
+            const text = await res.text().catch(() => '');
+            log.textContent += `HTTP ${res.status} ${res.statusText} ${text}\n`;
+            return;
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let totalCount = 0;
+        const windowLines = [];
+        let renderScheduled = false;
+
+        function scheduleRender() {
+            if (renderScheduled) return;
+            renderScheduled = true;
+            requestAnimationFrame(() => {
+                log.textContent = windowLines.join('\n');
+                renderScheduled = false;
+            });
+        }
+
+        const startTime = performance.now();
+        while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+
+            for (; ;) {
+                const nl = buffer.indexOf('\n');
+                if (nl < 0) break;
+                const line = buffer.slice(0, nl).trim();
+                buffer = buffer.slice(nl + 1);
+                if (!line || line[0] !== '{') continue;
+
+                try {
+                    const obj = JSON.parse(line);
+                    totalCount++;
+                    countEl.textContent = String(totalCount);
+
+                    windowLines.unshift(formatLine(obj));
+                    if (windowLines.length > MAX_VISIBLE) windowLines.pop();
+                    scheduleRender();
+                } catch {
+                    // ignore malformed lines
+                }
+            }
+        }
+        elapsedEl.textContent = `(elapsed ${fmt(performance.now() - startTime)})`;
+    });
+
+    // NON-STREAMING (live timer + breakdown; render only first 250) with robust error handling
+    document.getElementById('loadAll').addEventListener('click', async () => {
+        log.textContent = `Loading all at once... (showing first ${MAX_VISIBLE})\n`;
+        countEl.textContent = '0';
+        elapsedEl.textContent = '';
+
+        const t0 = performance.now();
+        let rafId = requestAnimationFrame(function tick() {
+            elapsedEl.textContent = `(elapsed ${fmt(performance.now() - t0)}...)`;
+            rafId = requestAnimationFrame(tick);
+        });
+
+        let res;
+        try {
+            res = await fetch('/api/products/all'); // request ALL
+        } catch (e) {
+            cancelAnimationFrame(rafId);
+            elapsedEl.textContent = '';
+            log.textContent += `Network error while requesting /api/products/all: ${e}\n`;
+            return;
+        }
+
+        const tHeaders = performance.now();
+
+        if (res.status === 204) {
+            cancelAnimationFrame(rafId);
+            elapsedEl.textContent = '';
+            log.textContent += 'No Content (204): CSV not found or empty.\n';
+            return;
+        }
+        if (!res.ok) {
+            cancelAnimationFrame(rafId);
+            elapsedEl.textContent = '';
+            const text = await res.text().catch(() => '');
+            log.textContent += `HTTP ${res.status} ${res.statusText} ${text}\n`;
+            return;
+        }
+
+        let data;
+        let parseError = null;
+        try {
+            data = await res.json(); // may throw on huge/truncated payloads
+        } catch (e) {
+            parseError = e;
+        }
+
+        const tDone = performance.now();
+        cancelAnimationFrame(rafId);
+
+        const serverElapsed = res.headers.get('X-Elapsed-Milliseconds');
+        const headersMs = tHeaders - t0;         // time to first byte / headers
+        const totalMs = tDone - t0;              // end-to-end
+        const parseMs = totalMs - headersMs;     // rough client parse time
+
+        if (parseError) {
+            // Handle big/truncated payloads gracefully and inform the user
+            elapsedEl.textContent = `(headers ${fmt(headersMs)} | total ${fmt(totalMs)}${serverElapsed ? ` | server ${serverElapsed}ms` : ''})`;
+            log.textContent +=
+                `\n❗ Failed to parse the full JSON response (${parseError}).\n` +
+                `This often happens with very large payloads (tab crashes, truncated body, or memory limits).\n` +
+                `Try one of these:\n` +
+                `• Use the streaming endpoint (recommended): /api/products/ndjson\n` +
+                `• Limit the server-side response: /api/products/all?take=100000\n` +
+                `• Reduce the size of the dataset being called in full.\n`;
+            return;
+        }
+
+        // Success path
+        elapsedEl.textContent =
+            `(headers ${fmt(headersMs)} | parse ${fmt(parseMs)} | total ${fmt(totalMs)}${serverElapsed ? ` | server ${serverElapsed}ms` : ''})`;
+
+        countEl.textContent = String(data.length);
+        log.textContent = data
+            .slice(0, MAX_VISIBLE)
+            .map(formatLine)
+            .join('\n') + (data.length > MAX_VISIBLE ? `\n...(${data.length - MAX_VISIBLE} more items)` : '');
+    });
+</script>

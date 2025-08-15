@@ -1,0 +1,6 @@
+@DataStreamingDemo.Web_HostAddress = http://localhost:5238
+
+GET {{DataStreamingDemo.Web_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

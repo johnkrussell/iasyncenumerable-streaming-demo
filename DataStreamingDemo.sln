@@ -1,0 +1,31 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.11.35201.85
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DataStreamingDemo.Web", "DataStreamingDemo.Web\DataStreamingDemo.Web.csproj", "{30335AF8-07D0-431B-B674-F6639331DBD6}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DataStreamingDemo.Tests", "DataStreamingDemo.Tests\DataStreamingDemo.Tests.csproj", "{DA5A2D65-484C-445C-84EC-8072A43C0661}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{30335AF8-07D0-431B-B674-F6639331DBD6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{30335AF8-07D0-431B-B674-F6639331DBD6}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{30335AF8-07D0-431B-B674-F6639331DBD6}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{30335AF8-07D0-431B-B674-F6639331DBD6}.Release|Any CPU.Build.0 = Release|Any CPU
+		{DA5A2D65-484C-445C-84EC-8072A43C0661}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DA5A2D65-484C-445C-84EC-8072A43C0661}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DA5A2D65-484C-445C-84EC-8072A43C0661}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DA5A2D65-484C-445C-84EC-8072A43C0661}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {7CE76DD4-7B08-41B1-951E-7787FC783E99}
+	EndGlobalSection
+EndGlobal
